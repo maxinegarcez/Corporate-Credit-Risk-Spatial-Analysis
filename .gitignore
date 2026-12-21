@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Spatial Analysis - Generated Files
+outputs/
+data/
+geographic/
+
+# Local environment
+.env.*
