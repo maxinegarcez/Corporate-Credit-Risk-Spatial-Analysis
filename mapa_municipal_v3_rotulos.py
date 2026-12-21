@@ -291,6 +291,121 @@ def carregar_nomes(codigos):
         print("Nomes indisponíveis; usando códigos IBGE:", erro)
         return {}
 
+
+# Configuração dos mapas PNG
+ANO_PLOTS = 2025       # Use None para gerar os cinco anos.
+MOSTRAR_PLOTS = True  # Mostra as figuras no Spyder.
+
+PLOTS = {
+    "inadimplencia": ("Default rate", "default_rate", "percent"),
+    "exposicao": ("Financial exposure", "financial_exposure", "currency"),
+    "pd_media": ("Average probability of default", "average_pd", "percent"),
+    "alto_risco": ("High-risk companies", "high_risk_companies", "count"),
+    "perda_esperada": ("Expected credit loss", "expected_credit_loss", "currency"),
+}
+
+def gerar_plots(features, dados):
+    """Salva um mapa por indicador e ano selecionado."""
+    try:
+        import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        import numpy as np
+        from matplotlib.collections import PatchCollection
+        from matplotlib.patches import PathPatch
+        from matplotlib.path import Path as MplPath
+        from matplotlib.ticker import FuncFormatter, MaxNLocator
+    except ImportError as erro:
+        raise RuntimeError(
+            "Para gerar os PNGs, instale matplotlib no ambiente do Spyder: "
+            "python -m pip install matplotlib"
+        ) from erro
+
+    anos = sorted(int(a) for a in dados) if ANO_PLOTS is None else [int(ANO_PLOTS)]
+    if any(str(a) not in dados for a in anos):
+        raise ValueError("Ano dos plots ausente na carteira.")
+
+    latitudes = []
+    for f in features:
+        geom = f["geometry"]
+        polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+        latitudes.extend(p[1] for poly in polys for ring in poly for p in ring)
+    fator = math.cos(math.radians((min(latitudes) + max(latitudes)) / 2))
+
+    def caminho_poligono(polys):
+        vertices, codes = [], []
+        for poly in polys:
+            for idx, ring in enumerate(poly):
+                xy = [(p[0] * fator, p[1]) for p in ring]
+                if xy[0] == xy[-1]:
+                    xy = xy[:-1]
+                if len(xy) < 3:
+                    continue
+                area = sum(x*y2 - x2*y for (x,y),(x2,y2) in zip(xy, xy[1:] + xy[:1]))
+                # Orientação oposta para anéis internos.
+                if (idx == 0 and area < 0) or (idx > 0 and area > 0):
+                    xy.reverse()
+                vertices.extend(xy + [xy[0]])
+                codes.extend([MplPath.MOVETO] + [MplPath.LINETO] * (len(xy)-1)
+                             + [MplPath.CLOSEPOLY])
+        return MplPath(vertices, codes)
+
+    codigos, patches = [], []
+    for f in features:
+        geom = f["geometry"]
+        polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+        codigos.append(str(f["properties"]["codarea"]))
+        patches.append(PathPatch(caminho_poligono(polys)))
+
+    def formato(v, unidade):
+        if unidade == "percent":
+            return f"{100*v:.1f}%"
+        if unidade == "count":
+            return f"{v:.0f}"
+        return f"R$ {v:,.0f}".replace(",", ".")
+
+    for ano in anos:
+        municipios = dados[str(ano)]
+        pasta = ROOT / "outputs" / "plots" / str(ano)
+        pasta.mkdir(parents=True, exist_ok=True)
+        for chave, (titulo, arquivo, unidade) in PLOTS.items():
+            valores = np.array([
+                municipios.get(c, {}).get(chave, float("nan")) for c in codigos
+            ], dtype=float)
+            # Mesma escala entre anos para cada indicador.
+            maior = max((m[chave] for ms in dados.values() for m in ms.values()), default=0)
+            limite = maior if maior > 0 else 1
+            limites = np.linspace(0, limite, 6)
+            cmap = mpl.colors.ListedColormap(
+                ["#c5e2ff", "#8dbfed", "#5398d5", "#2874b8", "#124a88"]
+            )
+            cmap.set_bad("#555d69")
+            norm = mpl.colors.BoundaryNorm(limites, cmap.N, clip=True)
+            fig, ax = plt.subplots(figsize=(11, 8), facecolor="#101827")
+            fig.subplots_adjust(left=.04, right=.88, top=.86, bottom=.13)
+            ax.set_facecolor("#17263a")
+            colecao = PatchCollection(patches, cmap=cmap, norm=norm,
+                                      edgecolor="#8caacb", linewidth=.32)
+            colecao.set_array(np.ma.masked_invalid(valores))
+            ax.add_collection(colecao)
+            ax.autoscale_view()
+            ax.set_aspect("equal")
+            ax.axis("off")
+            cbar = fig.colorbar(colecao, ax=ax, fraction=.035, pad=.025, shrink=.76)
+            cbar.ax.tick_params(colors="#e4edfa", labelsize=8)
+            cbar.formatter = FuncFormatter(lambda v, pos: formato(v, unidade))
+            cbar.update_ticks()
+            fig.suptitle(f"{titulo} | São Paulo | {ano}",
+                         color="#e4edfa", fontsize=19, fontweight="bold", y=.95)
+            fig.text(.5, .055, "Synthetic credit portfolio · Municipal boundaries: IBGE",
+                     color="#b7c9df", ha="center", fontsize=10)
+            destino = pasta / f"{arquivo}_{ano}.png"
+            fig.savefig(destino, dpi=200, facecolor=fig.get_facecolor(), bbox_inches="tight")
+            print("PNG:", destino)
+    if MOSTRAR_PLOTS:
+        plt.show()
+    else:
+        plt.close("all")
+
 def main():
     print("VERSÃO RÓTULOS V3 |", Path(__file__).resolve())
     features = carregar_malha()
@@ -310,6 +425,7 @@ def main():
     print("Carteira editável:", DATA)
     print("Mapa:", OUTPUT)
     webbrowser.open(OUTPUT.as_uri())
+    gerar_plots(features, dados)
 
 if __name__ == "__main__":
     main()
