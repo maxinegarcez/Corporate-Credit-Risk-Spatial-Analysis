@@ -28,6 +28,25 @@ The project combines Python, IBGE municipal boundaries, synthetic financial data
 | High-Risk Companies | Companies with PD of at least 15% |
 | Expected Credit Loss | EAD × PD × LGD, aggregated by municipality |
 
+## Spatial Risk Visualization Gallery
+
+The maps below illustrate corporate credit risk using synthetic data for 2025.
+
+### Default Rate
+![Default Rate](default_rate_2025.png)
+
+### Financial Exposure
+![Financial Exposure](financial_exposure_2025.png)
+
+### Average Probability of Default (PD)
+![Average PD](average_pd_2025.png)
+
+### High-Risk Companies
+![High-Risk Companies](high_risk_companies_2025.png)
+
+### Expected Credit Loss
+![Expected Credit Loss](expected_credit_loss_2025.png)
+
 ### Credit Risk Definitions
 
 - **PD:** Probability of Default
